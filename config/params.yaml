@@ -11,6 +11,7 @@ preprocess:
   downsample_resolution_m: 0.1 # Downsample points to this resolution [m]. In case of informed sampling, this
   # corresponds to the high resolution voxels
   informed_sampling: True
+  point_filter_num: 1 # Keep every n-th column of each scan (every n-th point without a ring field); 1 keeps all
 
 optimization:
   huber_delta: 0.1 # Huber norm threshold

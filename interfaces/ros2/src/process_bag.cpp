@@ -48,6 +48,8 @@ int main(int argc, char** argv) {
   tbb::global_control tbb_control(tbb::global_control::max_allowed_parallelism, n_threads);
   LOG(I, config.max_num_threads > 0, "TBB parallelism limited to " << n_threads << " threads.");
 
+  const size_t point_filter_num = static_cast<size_t>(config.point_filter_num);
+
   auto pipeline = std::make_shared<bievr::Pipeline>(config.pipeline_config);
   auto synchronizer = std::make_shared<bievr::Synchronizer>(pipeline);
   auto lio_pub = std::make_shared<bievr::Publisher>(node, pipeline, "bievr_lio");
@@ -77,14 +79,14 @@ int main(int argc, char** argv) {
     if (type == "sensor_msgs/msg/PointCloud2") {
       auto msg = deserialize<sensor_msgs::msg::PointCloud2>(serialized);
       bievr::StampedIntensityPointcloud pointcloud;
-      bievr::msgToPointcloud(msg, pointcloud);
+      bievr::msgToPointcloud(msg, point_filter_num, pointcloud);
       synchronizer->addPointcloud(pointcloud);
     }
 #ifdef BIEVR_WITH_LIVOX
     else if (type == "livox_ros_driver2/msg/CustomMsg") {
       auto msg = deserialize<livox_ros_driver2::msg::CustomMsg>(serialized);
       bievr::StampedIntensityPointcloud pointcloud;
-      bievr::msgToPointcloud(msg, pointcloud);
+      bievr::msgToPointcloud(msg, point_filter_num, pointcloud);
       synchronizer->addPointcloud(pointcloud);
     }
 #endif
