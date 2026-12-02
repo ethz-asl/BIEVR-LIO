@@ -34,6 +34,8 @@ int main(int argc, char** argv) {
   tbb::global_control tbb_control(tbb::global_control::max_allowed_parallelism, n_threads);
   LOG(I, config.max_num_threads > 0, "TBB parallelism limited to " << n_threads << " threads.");
 
+  const size_t point_filter_num = static_cast<size_t>(config.point_filter_num);
+
   std::shared_ptr<bievr::Pipeline> pipeline =
       std::make_shared<bievr::Pipeline>(config.pipeline_config);
   bievr::Synchronizer synchronizer(pipeline);
@@ -51,7 +53,7 @@ int main(int argc, char** argv) {
           sensor_msgs::PointCloud2::ConstPtr pc_msg = msg->instantiate<sensor_msgs::PointCloud2>();
           if (pc_msg) {
             bievr::StampedIntensityPointcloud pointcloud;
-            bievr::msgToPointcloud(*pc_msg, pointcloud);
+            bievr::msgToPointcloud(*pc_msg, point_filter_num, pointcloud);
             synchronizer.addPointcloud(pointcloud);
           } else {
             LOG(E, "Failed to convert ShapeShifter to PointCloud2");
@@ -64,7 +66,7 @@ int main(int argc, char** argv) {
               msg->instantiate<livox_ros_driver::CustomMsg>();
           if (livox_msg) {
             bievr::StampedIntensityPointcloud pointcloud;
-            bievr::msgToPointcloud(*livox_msg, pointcloud);
+            bievr::msgToPointcloud(*livox_msg, point_filter_num, pointcloud);
             synchronizer.addPointcloud(pointcloud);
           } else {
             LOG(E, "Failed to convert ShapeShifter to livox_ros_driver CustomMsg");
@@ -78,7 +80,7 @@ int main(int argc, char** argv) {
               msg->instantiate<livox_ros_driver2::CustomMsg>();
           if (livox2_msg) {
             bievr::StampedIntensityPointcloud pointcloud;
-            bievr::msgToPointcloud(*livox2_msg, pointcloud);
+            bievr::msgToPointcloud(*livox2_msg, point_filter_num, pointcloud);
             synchronizer.addPointcloud(pointcloud);
           } else {
             LOG(E, "Failed to convert ShapeShifter to livox_ros_driver2 CustomMsg");

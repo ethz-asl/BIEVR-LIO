@@ -283,6 +283,9 @@ configs to `config/sensor_configs/<your_name>.yaml` and adjust:
 - `calibration` : the `T_IMU_LIDAR` extrinsic (LiDAR → IMU) rotation and
   translation for your setup.
 - `lidar.min_range_m` / `lidar.max_range_m` : the usable range of your LiDAR.
+- `preprocess.point_filter_num` (in `params.yaml`, default 1) : keep only every
+  n-th column of each scan (every n-th point if the cloud has no `ring` field),
+  to save compute on dense LiDARs.
 
 The algorithm parameters in `params.yaml` can usually be left at their defaults.
 </details>

@@ -162,12 +162,72 @@ inline double stampToS(const StampT& stamp) {
   }
 }
 
+// Reads an unsigned integer field of any width from a (possibly unaligned) byte
+// address. Returns false for a field that is not an unsigned integer.
+template <typename PointFieldT>
+inline bool readUnsigned(const uint8_t* p, uint8_t datatype, uint32_t& value) {
+  switch (datatype) {
+    case PointFieldT::UINT8:
+      value = readAt<uint8_t>(p);
+      return true;
+    case PointFieldT::UINT16:
+      value = readAt<uint16_t>(p);
+      return true;
+    case PointFieldT::UINT32:
+      value = readAt<uint32_t>(p);
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Indices, in message order, of the points in every `point_filter_num`-th
+// column of a PointCloud2, where a column is one firing of all beams at one
+// azimuth. With a `ring` field, it keeps every n-th occurrence of each ring:
+// that is every n-th column whether the driver lists points firing by firing
+// (Hesai, Velodyne), organizes them with one row per firing (Velodyne) or per
+// beam (Ouster), or lists them beam by beam. Where a beam misses single points,
+// that beam's kept points shift by a column, and in dual-return mode the
+// second return is an occurrence of its own. Without a `ring` field, it keeps
+// every n-th point. Returns false if the `ring` field is not an unsigned
+// integer.
+template <typename PointCloud2T>
+bool columnFilterIndices(const PointCloud2T& pointcloud_msg, size_t point_filter_num,
+                         std::vector<size_t>& kept) {
+  using PointFieldT = typename PointCloud2T::_fields_type::value_type;
+  const size_t num_points = pointcloud_msg.height * pointcloud_msg.width;
+  kept.clear();
+  kept.reserve(num_points / point_filter_num + 1);
+
+  const PointFieldT* ring_field = findField(pointcloud_msg.fields, "ring");
+  if (ring_field == nullptr) {
+    for (size_t i = 0; i < num_points; i += point_filter_num) kept.push_back(i);
+    return true;
+  }
+
+  const uint8_t* ring_data = pointcloud_msg.data.data() + ring_field->offset;
+  const size_t step = pointcloud_msg.point_step;
+  // occurrences_of_ring[r]: how many points of ring r came before.
+  std::vector<size_t> occurrences_of_ring;
+  for (size_t i = 0; i < num_points; ++i) {
+    uint32_t ring;
+    if (!readUnsigned<PointFieldT>(ring_data + i * step, ring_field->datatype, ring)) {
+      LOG(E, "Pointcloud 'ring' field is not an unsigned integer; skipping.");
+      return false;
+    }
+    if (ring >= occurrences_of_ring.size()) occurrences_of_ring.resize(ring + 1, 0);
+    if (occurrences_of_ring[ring]++ % point_filter_num == 0) kept.push_back(i);
+  }
+  return true;
+}
+
 // Livox CustomMsg -> StampedIntensityPointcloud. `base_stamp_ns` is the scan
 // base timestamp (per-driver: header stamp for gen1, `timebase` for gen2) and
 // `timer_name` is the timing label. Called from the wrappers' Livox overloads.
+// Livox scans have no columns, so `point_filter_num` keeps every n-th point.
 template <typename LivoxMsgT>
 bool livoxToStampedIntensity(const LivoxMsgT& pointcloud_msg, uint64_t base_stamp_ns,
-                             const char* timer_name,
+                             const char* timer_name, size_t point_filter_num,
                              StampedIntensityPointcloud& stamped_pointcloud) {
   timing::Timer conversion_timer(timer_name);
 
@@ -183,12 +243,14 @@ bool livoxToStampedIntensity(const LivoxMsgT& pointcloud_msg, uint64_t base_stam
     return false;
   }
 
-  stamped_pointcloud.resize(num_points);
+  const size_t num_kept = (num_points + point_filter_num - 1) / point_filter_num;
+  stamped_pointcloud.resize(num_kept);
 
   size_t counter = 0;
   constexpr double kToSeconds = 1e-9;  // offset_time is in nanoseconds
 
-  for (const auto& pt : pointcloud_msg.points) {
+  for (size_t i = 0; i < num_points; i += point_filter_num) {
+    const auto& pt = pointcloud_msg.points[i];
     const double time = static_cast<double>(pt.offset_time) * kToSeconds;  // seconds
     if (time > 0.2) {
       stamped_pointcloud.data().col(counter) << 0, 0, 0, 0, 0;
@@ -199,7 +261,7 @@ bool livoxToStampedIntensity(const LivoxMsgT& pointcloud_msg, uint64_t base_stam
     ++counter;
   }
 
-  if (counter != num_points) {
+  if (counter != num_kept) {
     LOG(E, "Count doesn't match number of points in Livox message!");
   }
 
@@ -228,10 +290,11 @@ bool livoxToStampedIntensity(const LivoxMsgT& pointcloud_msg, uint64_t base_stam
 // Message -> LIO
 // ---------------------------------------------------------------------------
 
-// PointCloud2 -> StampedIntensityPointcloud.
+// PointCloud2 -> StampedIntensityPointcloud, keeping every `point_filter_num`-th
+// column (see conv_detail::columnFilterIndices).
 template <typename PointCloud2T>
   requires conv_detail::PointCloud2Like<PointCloud2T>
-bool msgToPointcloud(const PointCloud2T& pointcloud_msg,
+bool msgToPointcloud(const PointCloud2T& pointcloud_msg, size_t point_filter_num,
                      StampedIntensityPointcloud& stamped_pointcloud) {
   using namespace conv_detail;
   timing::Timer conversion_timer("00_conversion_pc2");
@@ -287,7 +350,12 @@ bool msgToPointcloud(const PointCloud2T& pointcloud_msg,
     LOG_FIRST(W, 1, "Pointcloud has no float32 'intensity' field; intensity set to zero.");
   }
 
-  stamped_pointcloud.resize(num_points);
+  std::vector<size_t> kept;
+  if (!columnFilterIndices(pointcloud_msg, point_filter_num, kept)) {
+    return false;
+  }
+
+  stamped_pointcloud.resize(kept.size());
   auto& data = stamped_pointcloud.data();
   const uint8_t* base = pointcloud_msg.data.data();
   const size_t step = pointcloud_msg.point_step;
@@ -296,10 +364,10 @@ bool msgToPointcloud(const PointCloud2T& pointcloud_msg,
   // Fill xyz, time and intensity in a single parallel pass. Each point writes its
   // own (contiguous, column-major) column, so the writes are disjoint.
   tbb::parallel_for(
-      tbb::blocked_range<size_t>(0, num_points), [&](const tbb::blocked_range<size_t>& r) {
-        for (size_t i = r.begin(); i != r.end(); ++i) {
-          const uint8_t* p = base + i * step;
-          auto col = data.col(i);
+      tbb::blocked_range<size_t>(0, kept.size()), [&](const tbb::blocked_range<size_t>& r) {
+        for (size_t k = r.begin(); k != r.end(); ++k) {
+          const uint8_t* p = base + kept[k] * step;
+          auto col = data.col(k);
 
           double time;
           bool valid = true;
@@ -543,24 +611,30 @@ void vecToMsg(const V3& vec, Vec3MsgT& msg) {
 #ifdef BIEVR_ROS_COMMON_ROS2
 #ifdef BIEVR_WITH_LIVOX  // ROS2 has only the gen2 driver (livox_ros_driver2)
 inline bool msgToPointcloud(const livox_ros_driver2::msg::CustomMsg& pointcloud_msg,
+                            size_t point_filter_num,
                             StampedIntensityPointcloud& stamped_pointcloud) {
   return conv_detail::livoxToStampedIntensity(pointcloud_msg, pointcloud_msg.timebase,
-                                              "00_conversion_livox2", stamped_pointcloud);
+                                              "00_conversion_livox2", point_filter_num,
+                                              stamped_pointcloud);
 }
 #endif
 #else                    // BIEVR_ROS_COMMON_ROS1
 #ifdef BIEVR_WITH_LIVOX  // gen1: base stamp in the message header
 inline bool msgToPointcloud(const livox_ros_driver::CustomMsg& pointcloud_msg,
+                            size_t point_filter_num,
                             StampedIntensityPointcloud& stamped_pointcloud) {
   return conv_detail::livoxToStampedIntensity(pointcloud_msg, pointcloud_msg.header.stamp.toNSec(),
-                                              "00_conversion_livox", stamped_pointcloud);
+                                              "00_conversion_livox", point_filter_num,
+                                              stamped_pointcloud);
 }
 #endif
 #ifdef BIEVR_WITH_LIVOX2  // gen2: base stamp in `timebase`
 inline bool msgToPointcloud(const livox_ros_driver2::CustomMsg& pointcloud_msg,
+                            size_t point_filter_num,
                             StampedIntensityPointcloud& stamped_pointcloud) {
   return conv_detail::livoxToStampedIntensity(pointcloud_msg, pointcloud_msg.timebase,
-                                              "00_conversion_livox2", stamped_pointcloud);
+                                              "00_conversion_livox2", point_filter_num,
+                                              stamped_pointcloud);
 }
 #endif
 #endif

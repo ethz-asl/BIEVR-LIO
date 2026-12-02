@@ -49,7 +49,6 @@ class PointcloudBase {
  public:
   static constexpr int kDim = dim_v<PointT>;
   using PointcloudData = Eigen::Matrix<double, kDim, Eigen::Dynamic>;
-  using PointData = Eigen::Matrix<double, 3, Eigen::Dynamic>;
   PointcloudBase() = default;
   explicit PointcloudBase(PointcloudData pointcloud) : data_(std::move(pointcloud)) {}
 
@@ -72,7 +71,7 @@ class PointcloudBase {
   void clear() { data_.resize(kDim, 0); }
 
   Eigen::Block<PointcloudData> points() { return data_.topRows(3); }
-  const PointData& points() const { return data_.topRows(3); }
+  Eigen::Block<const PointcloudData> points() const { return data_.topRows(3); }
 
   PointcloudData& data() { return data_; }
   const PointcloudData& data() const { return data_; }

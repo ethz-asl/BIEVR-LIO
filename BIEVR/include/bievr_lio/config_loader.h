@@ -42,6 +42,9 @@ struct Config {
   // Upper bound on threads used for TBB parallel regions. 0 = let TBB decide
   // (use all available cores); >0 caps parallelism to that many threads.
   int max_num_threads = 0;
+  // Keep every n-th lidar column (every n-th point if the cloud has no column
+  // structure), applied when a message is converted. 1 keeps every point.
+  int point_filter_num = 1;
 };
 
 namespace config_internal {
@@ -159,6 +162,7 @@ inline void printConfigOverview(const Config& config) {
   os << "preprocess:\n";
   os << "  downsample_res_m:     " << hc.preprocess.downsample_resolution << "\n";
   os << "  informed_sampling:    " << yn(hc.preprocess.informed_sampling) << "\n";
+  os << "  point_filter_num:     " << config.point_filter_num << "\n";
   os << "optimization:\n";
   os << "  huber_delta:          " << hc.registration.huber_delta << "\n";
   os << "  img_residual:         " << yn(hc.registration.img_residual) << "\n";
@@ -237,6 +241,10 @@ inline bool loadConfigFromYaml(const std::vector<std::string>& yaml_paths, Confi
     return false;
   }
   hc.preprocess.informed_sampling = yaml.get<bool>("preprocess", "informed_sampling", false);
+  if (!config_internal::getPositive(yaml, "preprocess", "point_filter_num", 1,
+                                    config.point_filter_num)) {
+    return false;
+  }
 
   // --- optimization ---
   if (!config_internal::getPositive(yaml, "optimization", "huber_delta", 100.,

@@ -36,6 +36,8 @@ int main(int argc, char** argv) {
   tbb::global_control tbb_control(tbb::global_control::max_allowed_parallelism, n_threads);
   LOG(I, config.max_num_threads > 0, "TBB parallelism limited to " << n_threads << " threads.");
 
+  const size_t point_filter_num = static_cast<size_t>(config.point_filter_num);
+
   std::shared_ptr<bievr::Pipeline> pipeline =
       std::make_shared<bievr::Pipeline>(config.pipeline_config);
 
@@ -56,14 +58,14 @@ int main(int argc, char** argv) {
     if ((msg.getDataType() == "sensor_msgs/PointCloud2")) {
       sensor_msgs::PointCloud2::ConstPtr s = msg.instantiate<sensor_msgs::PointCloud2>();
       bievr::StampedIntensityPointcloud pointcloud;
-      bievr::msgToPointcloud(*s, pointcloud);
+      bievr::msgToPointcloud(*s, point_filter_num, pointcloud);
       synchronizer.addPointcloud(pointcloud);
     }
 #ifdef BIEVR_WITH_LIVOX
     else if ((msg.getDataType() == "livox_ros_driver/CustomMsg")) {
       livox_ros_driver::CustomMsg::ConstPtr s = msg.instantiate<livox_ros_driver::CustomMsg>();
       bievr::StampedIntensityPointcloud pointcloud;
-      bievr::msgToPointcloud(*s, pointcloud);
+      bievr::msgToPointcloud(*s, point_filter_num, pointcloud);
       synchronizer.addPointcloud(pointcloud);
     }
 #endif
@@ -71,7 +73,7 @@ int main(int argc, char** argv) {
     else if ((msg.getDataType() == "livox_ros_driver2/CustomMsg")) {
       livox_ros_driver2::CustomMsg::ConstPtr s = msg.instantiate<livox_ros_driver2::CustomMsg>();
       bievr::StampedIntensityPointcloud pointcloud;
-      bievr::msgToPointcloud(*s, pointcloud);
+      bievr::msgToPointcloud(*s, point_filter_num, pointcloud);
       synchronizer.addPointcloud(pointcloud);
     }
 #endif
