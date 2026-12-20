@@ -20,8 +20,12 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Fix ROS apt repository
-      run: sed -i 's|http://snapshots.ros.org/noetic/final/ubuntu|http://packages.ros.org/ros/ubuntu|g' /etc/apt/sources.list.d/*.list
+    - name: Fix ROS apt repository and key
+      shell: bash
+      run: |
+        rm -f /etc/apt/sources.list.d/ros*.list
+        curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key | gpg --dearmor -o /usr/share/keyrings/ros-archive-keyring.gpg
+        echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros/ubuntu focal main" > /etc/apt/sources.list.d/ros1-latest.list
       
     - name: Setup ccache
       shell: bash
