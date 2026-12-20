@@ -6,6 +6,15 @@ ARG USERNAME=bievr
 ARG USER_ID=1000
 ARG GROUP_ID=1000
 
+# The base image points apt at snapshots.ros.org, which now returns 403 and
+# breaks every apt-get update. Point it at packages.ros.org instead, which
+# still serves Noetic for focal.
+RUN rm -f /etc/apt/sources.list.d/ros*.list \
+ && curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+    | gpg --dearmor -o /usr/share/keyrings/ros-archive-keyring.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros/ubuntu focal main" \
+    > /etc/apt/sources.list.d/ros1-latest.list
+
 # Create a host-matching user with passwordless sudo
 RUN apt-get update && apt-get install -y sudo && rm -rf /var/lib/apt/lists/* \
  && groupadd -g ${GROUP_ID} ${USERNAME} \
