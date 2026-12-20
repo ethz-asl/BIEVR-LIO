@@ -21,7 +21,7 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Fix ROS apt repository
-      run: sed -i 's|http://snapshots.ros.org|https://snapshots.ros.org|g' /etc/apt/sources.list.d/*.list
+      run: sed -i 's|http://snapshots.ros.org/noetic/final/ubuntu|http://packages.ros.org/ros/ubuntu|g' /etc/apt/sources.list.d/*.list
       
     - name: Setup ccache
       shell: bash
