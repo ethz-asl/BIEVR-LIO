@@ -300,10 +300,13 @@ We used [ascii-image-converter](https://github.com/TheZoraiz/ascii-image-convert
 
 Please cite our work if you are using BIEVR-LIO in your research.
   ```bibtex
-@article{pfreundschuh2026bievr,
-  title        = {BIEVR-LIO: Robust LiDAR-Inertial Odometry through Bump-Image-Enhanced Voxel Maps},
-  author       = {Pfreundschuh, Patrick and Tuna, Turcan and {Le Gentil}, Cedric and Siegwart, Roland and Cadena, Cesar and Oleynikova, Helen},
-  year         = 2026,
-  journal      = {Robotics: Science and Systems},
-}
+@INPROCEEDINGS{PfreundschuhP-RSS-26, 
+    AUTHOR    = {Patrick Pfreundschuh AND Turcan Tuna AND Cedric Le Gentil AND Roland Siegwart AND Cesar Cadena AND Helen Oleynikova}, 
+    TITLE     = {{BIEVR-LIO: Robust LiDAR-Inertial Odometry through Bump-Image-Enhanced Voxel Maps}}, 
+    BOOKTITLE = {Proceedings of Robotics: Science and Systems}, 
+    YEAR      = {2026}, 
+    ADDRESS   = {Sydney, Australia}, 
+    MONTH     = {July}, 
+    DOI       = {10.15607/RSS.2026.XXII.049} 
+} 
   ```
